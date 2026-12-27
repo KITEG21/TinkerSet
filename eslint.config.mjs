@@ -11,9 +11,8 @@ export default [
     ignores: [
       "dist/**",
       "src-tauri/target/**",
+      "src-tauri/gen/**",
       "node_modules/**",
-      "scan-ports.js",
-      "test-bind.js",
     ],
   },
   js.configs.recommended,

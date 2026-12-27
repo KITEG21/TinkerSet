@@ -23,9 +23,9 @@ env/
 # Node / frontend
 node_modules/
 frontend/node_modules/
-frontend/dist/
-frontend/.vite/
-frontend/.eslintcache
+dist/
+.vite/
+.eslintcache
 frontend/.env
 frontend/.env.*
 npm-debug.log*
@@ -34,8 +34,8 @@ yarn-error.log*
 pnpm-debug.log*
 
 # Tauri / Rust
-frontend/src-tauri/target/
-frontend/src-tauri/gen/schemas/
+src-tauri/target/
+src-tauri/gen/schemas/
 
 # Build artifacts and archives
 *.zip
@@ -61,3 +61,5 @@ New folder/
 test_anime/
 test_downloads/
 nul
+# Release staging
+release/

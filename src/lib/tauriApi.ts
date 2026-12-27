@@ -1,296 +1,178 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
-import type { PreviewItem } from "../store/useStore";
-import { BACKEND_URL } from "./config";
+import type { Action as UiAction, Filter as UiFilter } from "../store/useStore";
+
+// ---------------------------------------------------------------------------
+// Types mirrored from src-tauri/src/models.rs
+// ---------------------------------------------------------------------------
+
+export interface JobFilter {
+  type: string;
+  value: string | string[];
+}
+
+export interface JobAction {
+  type: string;
+  value?: string;
+  renameMode?: "template" | "replace" | "number_sequential";
+  find?: string;
+  replace?: string;
+  padding?: number;
+  prefix?: string;
+  suffix?: string;
+}
+
+export interface Job {
+  path: string;
+  filters: JobFilter[];
+  actions: JobAction[];
+}
+
+export type EntryStatus = "matched" | "ignored" | "done" | "error";
+
+export interface Entry {
+  original: string;
+  status: EntryStatus;
+  is_dir: boolean;
+  result?: string;
+  copies?: string[];
+  deleted: boolean;
+  error?: string;
+}
+
+export interface Report {
+  entries: Entry[];
+  matched: number;
+  total: number;
+  errors: number;
+}
 
 export interface DirectoryInfo {
   path: string;
   file_count: number;
+  folder_count: number;
 }
 
-export interface Filter {
-  type?: string;
-  value?: string | string[] | number;
-  field?: string;
-  operator?: string;
+export interface Interpretation {
+  job: Job;
+  source: "ai" | "offline";
+  notice?: string | null;
 }
 
-export interface Action {
-  type?: string;
-  renameMode?: string;
-  value?: string;
-  find?: string;
-  replace?: string;
-  padding?: number;
-  prefix?: string;
-  suffix?: string;
+export type ProviderId = "offline" | "groq" | "openai" | "ollama" | "custom";
+
+export interface AiSettings {
+  provider: ProviderId;
+  apiKey: string;
+  model: string;
+  baseUrl: string;
+  shareFileNames: boolean;
 }
 
-export interface JobRequest {
-  path: string;
-  filters?: Filter[];
-  actions?: Action[];
-}
+// ---------------------------------------------------------------------------
+// IPC
+// ---------------------------------------------------------------------------
 
-export interface JobResponse {
-  path?: string;
-  filters?: Filter[];
-  actions?: Action[];
-  [key: string]: unknown;
-}
+export const inDesktopApp = (): boolean => typeof window !== "undefined" && isTauri();
 
-function isTauriRuntime(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    (isTauri() || Boolean((window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__))
-  );
-}
-
-export async function pickFolder(): Promise<string | null> {
-  try {
-    if (isTauriRuntime()) {
-      const selected = await open({
-        directory: true,
-        multiple: false,
-        title: "Select target folder",
-      });
-
-      if (typeof selected === "string") {
-        return selected;
-      }
-
-      return null;
-    }
-  } catch {
-    // fall back to a simple browser prompt below
+function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  if (!inDesktopApp()) {
+    return Promise.reject(new Error("This action is only available in the TinkerSet desktop app."));
   }
+  return invoke<T>(command, args);
+}
 
-  const typed = window.prompt("Enter the full folder path to work in:");
-  return typed?.trim() || null;
+export const previewJob = (job: Job) => call<Report>("preview_job", { job });
+export const executeJob = (job: Job) => call<Report>("execute_job", { job });
+export const scanDirectory = (path: string) => call<DirectoryInfo>("scan_directory", { path });
+export const interpretPrompt = (prompt: string, path: string) =>
+  call<Interpretation>("interpret_prompt", { prompt, path });
+export const getSettings = () => call<AiSettings>("get_settings");
+export const saveSettings = (settings: AiSettings) => call<void>("save_settings", { settings });
+
+export async function pickFolder(title = "Select folder"): Promise<string | null> {
+  if (!inDesktopApp()) {
+    return window.prompt("Folder path:")?.trim() || null;
+  }
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const selected = await open({ directory: true, multiple: false, title });
+  return typeof selected === "string" ? selected : null;
 }
 
 export async function startWindowDrag(): Promise<void> {
-  if (!isTauriRuntime()) return;
-
+  if (!inDesktopApp()) return;
   const { getCurrentWindow } = await import("@tauri-apps/api/window");
   await getCurrentWindow().startDragging();
 }
 
-export async function interpretPrompt(
-  prompt: string,
-  path: string,
-  options: { provider?: string } = {}
-): Promise<JobResponse> {
-  const payload = {
-    prompt,
-    path,
-    provider: options.provider,
-  };
-
-  if (isTauriRuntime()) {
-    return invoke("interpret_prompt", payload);
-  }
-
-  return postJson("/ai/interpret", payload);
+export async function toggleMaximize(): Promise<void> {
+  if (!inDesktopApp()) return;
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  await getCurrentWindow().toggleMaximize();
 }
 
-export async function confirmAction(message: string): Promise<boolean> {
-  if (
-    typeof window !== "undefined" &&
-    (isTauri() || (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__)
-  ) {
-    const { confirm } = await import("@tauri-apps/plugin-dialog");
-    return confirm(message, {
-      title: "Confirm execution",
-      kind: "warning",
-    });
-  }
+// ---------------------------------------------------------------------------
+// UI state <-> engine job
+// ---------------------------------------------------------------------------
 
-  return window.confirm(message);
-}
-
-export async function scanDirectory(path: string): Promise<DirectoryInfo> {
-  if (isTauriRuntime()) {
-    return invoke("scan_directory", { path });
-  }
-
-  return Promise.resolve({ path, file_count: 0 });
-}
-
-function normalizeExtensions(value: string | string[] | number): string[] {
-  return String(value || "")
-    .split(",")
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .map((part) => (part.startsWith(".") ? part : `.${part}`));
-}
-
-interface RawFilter {
-  type?: string;
-  value?: string | string[] | number;
-  field?: string;
-  operator?: string;
-}
-
-interface RawAction {
-  type?: string;
-  renameMode?: string;
-  value?: string | number;
-  find?: string;
-  replace?: string;
-  padding?: number;
-  prefix?: string;
-  suffix?: string;
-}
-
-function buildFilter(filter: RawFilter): Filter {
-  const field = filter.field || filter.type || "name";
-  const operator = filter.operator || "equals";
-  const value = filter.value;
-
-  // file_type is special - send with type="file_type"
-  if (field === "file_type") {
-    return { type: "file_type", value: String(value || "files") };
-  }
-
-  if (field === "extension") {
-    return { type: "extension", value: normalizeExtensions(value) };
-  }
-
-  if (field === "name") {
-    if (operator === "regex") {
-      return { type: "name_regex", value: String(value || ".*") };
-    }
-
-    if (operator === "contains") {
-      return { type: "name_contains", value: String(value || "") };
-    }
-
-    return { type: "name_regex", value: String(value || ".*") };
-  }
-
-  if (field === "size") {
-    if (operator === ">") {
-      return { type: "size_gt", value: Number(value) || 0 };
-    }
-    return { type: "size_lt", value: Number(value) || 0 };
-  }
-
-  if (field === "date") {
-    if (operator === "after") {
-      return { type: "date_gt", value: String(value || "") };
-    }
-    return { type: "date_lt", value: String(value || "") };
-  }
-
-  if (field === "name_regex") {
-    return { type: "name_regex", value: String(value || ".*") };
-  }
-
-  if (field === "name_contains") {
-    return { type: "name_contains", value: String(value || "") };
-  }
-
-  if (field === "size_gt") {
-    return { type: "size_gt", value: Number(value) || 0 };
-  }
-
-  if (field === "size_lt") {
-    return { type: "size_lt", value: Number(value) || 0 };
-  }
-
-  if (field === "date_gt") {
-    return { type: "date_gt", value: String(value || "") };
-  }
-
-  if (field === "date_lt") {
-    return { type: "date_lt", value: String(value || "") };
-  }
-
-  return { type: "name_regex", value: String(value || ".*") };
-}
-
-function buildAction(action: RawAction): Action {
-  if ((action.type || "rename") === "rename") {
-    const renameMode = action.renameMode || "replace";
-
-    if (renameMode === "replace") {
+function buildFilter(filter: UiFilter): JobFilter {
+  const value = filter.value.trim();
+  switch (filter.field) {
+    case "extension":
       return {
-        type: "rename",
-        renameMode: "replace",
-        value: String(action.value || ""),
-        find: String(action.find || ""),
-        replace: String(action.replace || ""),
+        type: "extension",
+        value: value
+          .split(",")
+          .map((v) => v.trim())
+          .filter(Boolean),
       };
-    }
-
-    if (renameMode === "number_sequential") {
-      const actionObj: Action = {
-        type: "rename",
-        renameMode: "number_sequential",
-        value: String(action.value || "1"),
+    case "size":
+      return { type: filter.operator === "<" ? "size_lt" : "size_gt", value };
+    case "date":
+      return { type: filter.operator === "before" ? "date_lt" : "date_gt", value };
+    case "file_type":
+      return { type: "file_type", value: value || "files" };
+    default:
+      return {
+        type:
+          filter.operator === "regex"
+            ? "name_regex"
+            : filter.operator === "equals"
+              ? "name_equals"
+              : "name_contains",
+        value: filter.value,
       };
-      if (action.padding && Number(action.padding) > 0) {
-        actionObj.padding = Number(action.padding);
-      }
-      if (action.prefix) {
-        actionObj.prefix = String(action.prefix);
-      }
-      if (action.suffix) {
-        actionObj.suffix = String(action.suffix);
-      }
-      return actionObj;
-    }
+  }
+}
 
+function buildAction(action: UiAction): JobAction {
+  if (action.type !== "rename") {
+    return action.type === "delete"
+      ? { type: "delete" }
+      : { type: action.type, value: action.value ?? "" };
+  }
+  const renameMode = (action.renameMode ?? "replace") as JobAction["renameMode"];
+  if (renameMode === "replace") {
+    return { type: "rename", renameMode, find: action.find ?? "", replace: action.replace ?? "" };
+  }
+  if (renameMode === "number_sequential") {
     return {
       type: "rename",
-      renameMode: "template",
-      value: String(action.value || ""),
+      renameMode,
+      value: action.value || "1",
+      padding: action.padding || undefined,
+      prefix: action.prefix || undefined,
+      suffix: action.suffix || undefined,
     };
   }
-
-  return {
-    type: action.type || "rename",
-    value: String(action.value ?? ""),
-  };
+  return { type: "rename", renameMode: "template", value: action.value ?? "" };
 }
 
-export function buildBackendJob(options: { path: string; filters?: RawFilter[]; actions?: RawAction[] }): JobRequest {
-  const { path, filters = [], actions = [] } = options;
-  return {
-    path,
-    filters: filters.map(buildFilter),
-    actions: actions.map(buildAction),
-  };
+export function buildJob(path: string, filters: UiFilter[], actions: UiAction[]): Job {
+  return { path, filters: filters.map(buildFilter), actions: actions.map(buildAction) };
 }
 
-async function postJson<T>(path: string, body: JobRequest | JobResponse): Promise<T> {
-  const response = await fetch(`${BACKEND_URL}${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `Request failed with ${response.status}`);
-  }
-
-  return response.json() as Promise<T>;
-}
-
-export async function previewJob(job: JobRequest): Promise<PreviewItem[]> {
-  if (isTauriRuntime()) {
-    return invoke("preview_job", { job });
-  }
-
-  return postJson<PreviewItem[]>("/preview", job);
-}
-
-export async function executeJob(job: JobRequest): Promise<PreviewItem[]> {
-  if (isTauriRuntime()) {
-    return invoke("execute_job", { job });
-  }
-
-  return postJson<PreviewItem[]>("/execute", job);
+export function getErrorMessage(error: unknown, fallback = "Something went wrong."): string {
+  if (typeof error === "string" && error.trim()) return error;
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
 }

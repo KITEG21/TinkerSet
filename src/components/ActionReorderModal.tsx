@@ -65,7 +65,9 @@ export default function ActionReorderModal({
         <div className="flex items-start justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold">Reorder actions</h3>
-            <p className="text-xs text-secondary">Use the arrows to change the order. Top to bottom is the execution order.</p>
+            <p className="text-xs text-secondary">
+              Use the arrows to change the order. Top to bottom is the execution order.
+            </p>
           </div>
           <button onClick={onClose} className="btn-ghost rounded-md px-2 py-1 text-sm">
             Close
@@ -81,7 +83,9 @@ export default function ActionReorderModal({
               >
                 <div className="min-w-0 flex-1">
                   <div className="text-[11px] uppercase tracking-wide text-muted">{index + 1}</div>
-                  <div className="truncate text-sm font-medium text-[var(--text-main)]">{describeAction(action)}</div>
+                  <div className="truncate text-sm font-medium text-[var(--text-main)]">
+                    {describeAction(action)}
+                  </div>
                 </div>
 
                 <div className="flex gap-2">

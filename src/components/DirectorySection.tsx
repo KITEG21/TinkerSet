@@ -1,12 +1,7 @@
 import React, { ReactElement } from "react";
 import { FolderOpen, RefreshCw } from "lucide-react";
 import { useStore } from "../store/useStore";
-import { pickFolder, scanDirectory } from "../lib/tauriApi";
-
-function formatTime(value: string | null): string {
-  if (!value) return "Not scanned yet";
-  return new Date(value).toLocaleString();
-}
+import { getErrorMessage, pickFolder, scanDirectory } from "../lib/tauriApi";
 
 export default function DirectorySection(): ReactElement {
   const targetPath = useStore((s) => s.targetPath);
@@ -14,37 +9,30 @@ export default function DirectorySection(): ReactElement {
   const setTargetPath = useStore((s) => s.setTargetPath);
   const setDirectoryInfo = useStore((s) => s.setDirectoryInfo);
   const setError = useStore((s) => s.setError);
-  const setStatus = useStore((s) => s.setStatus);
 
   const refreshInfo = async (path: string = targetPath): Promise<void> => {
     if (!path) return;
-
     try {
       const info = await scanDirectory(path);
       setDirectoryInfo({
         fileCount: info.file_count,
+        folderCount: info.folder_count,
         lastScannedAt: new Date().toISOString(),
       });
-    } catch (error: unknown) {
-      setError(error instanceof Error ? error.message : "Failed to scan directory.");
+    } catch (error) {
+      setError(getErrorMessage(error, "Failed to scan the folder."));
     }
   };
 
   const handlePickFolder = async (): Promise<void> => {
     try {
+      const path = await pickFolder("Select the folder to organize");
+      if (!path) return;
       setError("");
-      setStatus("Selecting folder...");
-      const path = await pickFolder();
-      if (path) {
-        setTargetPath(path);
-        setStatus("Folder selected");
-        await refreshInfo(path);
-      } else {
-        setStatus("Ready");
-      }
-    } catch (error: unknown) {
-      setError(error instanceof Error ? error.message : "Failed to select a folder.");
-      setStatus("Ready");
+      setTargetPath(path);
+      await refreshInfo(path);
+    } catch (error) {
+      setError(getErrorMessage(error, "Failed to select a folder."));
     }
   };
 
@@ -53,50 +41,45 @@ export default function DirectorySection(): ReactElement {
       <div className="flex items-center gap-2">
         <FolderOpen className="text-[var(--accent)]" />
         <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--text-main)]">Directory</h2>
-          <p className="text-xs text-secondary">Select your working folder and scan its files, including child folders.</p>
+          <h2 className="text-sm font-semibold uppercase tracking-wide">Folder</h2>
+          <p className="text-xs text-secondary">
+            Everything inside it, including subfolders, is scanned.
+          </p>
         </div>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-[1fr_auto]">
-        <div>
-          <label className="mb-2 block text-xs uppercase tracking-wide text-muted">Folder path</label>
-          <input
-            value={targetPath}
-            onChange={(event) => setTargetPath(event.target.value)}
-            placeholder="Path to your working folder"
-            className="field input-focus w-full rounded-2xl px-3 py-2.5 text-sm placeholder:text-muted"
-          />
-        </div>
-
-        <div className="flex items-end gap-2">
-          <button
-            onClick={handlePickFolder}
-            className="btn-primary inline-flex h-11 items-center gap-2 rounded-2xl px-4 text-sm font-medium transition hover:opacity-90"
-          >
-            <FolderOpen size={16} />
-            Pick folder
-          </button>
-          <button
-            onClick={() => refreshInfo()}
-            className="btn-secondary inline-flex h-11 items-center gap-2 rounded-2xl px-4 text-sm transition hover:opacity-90"
-          >
-            <RefreshCw size={16} />
-            Refresh
-          </button>
-        </div>
+      <div className="flex gap-2">
+        <input
+          value={targetPath}
+          onChange={(event) => setTargetPath(event.target.value)}
+          onBlur={() => refreshInfo()}
+          placeholder="C:\Users\you\Downloads"
+          className="field input-focus mono min-w-0 flex-1 rounded-2xl px-3 py-2.5 text-sm placeholder:text-muted"
+        />
+        <button
+          onClick={handlePickFolder}
+          className="btn-primary inline-flex items-center gap-2 rounded-2xl px-4 text-sm font-medium"
+        >
+          <FolderOpen size={16} />
+          Browse
+        </button>
+        <button
+          onClick={() => refreshInfo()}
+          disabled={!targetPath}
+          aria-label="Rescan folder"
+          title="Rescan folder"
+          className="btn-secondary inline-flex items-center rounded-2xl px-3 disabled:opacity-50"
+        >
+          <RefreshCw size={16} />
+        </button>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--panel-muted)] p-3">
-          <div className="text-xs uppercase tracking-wide text-muted">Files</div>
-          <div className="mt-1 text-sm">{directoryInfo.fileCount} files</div>
-        </div>
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--panel-muted)] p-3">
-          <div className="text-xs uppercase tracking-wide text-muted">Last scan time</div>
-          <div className="mt-1 text-sm">{formatTime(directoryInfo.lastScannedAt)}</div>
-        </div>
-      </div>
+      {directoryInfo.lastScannedAt ? (
+        <p className="text-xs text-secondary">
+          {directoryInfo.fileCount} files · {directoryInfo.folderCount} folders · scanned{" "}
+          {new Date(directoryInfo.lastScannedAt).toLocaleTimeString()}
+        </p>
+      ) : null}
     </section>
   );
 }

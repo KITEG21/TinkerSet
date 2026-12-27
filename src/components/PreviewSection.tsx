@@ -1,95 +1,104 @@
 import React, { ReactElement } from "react";
-import { Filter, RefreshCw } from "lucide-react";
+import { ArrowRight, Copy, File, Filter, Folder, Trash2 } from "lucide-react";
 import { useStore } from "../store/useStore";
+import type { Entry } from "../lib/tauriApi";
 
-interface PreviewSectionProps {
-  onRefresh?: () => Promise<void>;
-}
+const MAX_ROWS = 500;
 
-export default function PreviewSection({ onRefresh }: PreviewSectionProps): ReactElement {
-  const preview = useStore((s) => s.preview);
-  const previewMode = useStore((s) => s.previewMode);
-  const setPreviewMode = useStore((s) => s.setPreviewMode);
-  const isLoading = useStore((s) => s.isLoading);
-  const actions = useStore((s) => s.actions);
+const badgeClass: Record<Entry["status"], string> = {
+  matched: "badge-success",
+  done: "badge-success",
+  ignored: "badge-muted",
+  error: "badge-error",
+};
 
-  const items = previewMode === "matched" ? preview.filter((item) => item.status !== "ignored") : preview;
-  const hasDestinationActions = actions.some((action) => action.type === "move" || action.type === "copy");
+function EntryRow({ entry }: { entry: Entry }): ReactElement {
+  const changed = entry.result && entry.result !== entry.original;
+  const Icon = entry.is_dir ? Folder : File;
 
   return (
-    <section className="card space-y-4">
-      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--text-main)]">Preview</h2>
-          <p className="text-xs text-secondary">Show before and after filenames, match states, and errors.</p>
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--panel-muted)] px-3 py-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={`badge ${badgeClass[entry.status]}`}>{entry.status}</span>
+        <Icon size={14} className="shrink-0 text-muted" />
+        <code className="mono min-w-0 flex-1 truncate text-secondary" title={entry.original}>
+          {entry.original}
+        </code>
+        {entry.deleted ? (
+          <span className="inline-flex items-center gap-1 text-[var(--danger)]">
+            <Trash2 size={13} /> Recycle bin
+          </span>
+        ) : changed ? (
+          <>
+            <ArrowRight size={13} className="shrink-0 text-muted" />
+            <code className="mono min-w-0 flex-1 truncate" title={entry.result}>
+              {entry.result}
+            </code>
+          </>
+        ) : null}
+      </div>
+      {entry.copies?.map((copy) => (
+        <div key={copy} className="mt-1 flex items-center gap-1 pl-1 text-[11px] text-muted">
+          <Copy size={12} /> copy → <code className="mono truncate">{copy}</code>
         </div>
+      ))}
+      {entry.error ? (
+        <div className="mt-1 text-[11px] text-[var(--danger)]">{entry.error}</div>
+      ) : null}
+    </div>
+  );
+}
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={onRefresh}
-            className="btn-secondary inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-sm transition hover:opacity-90"
-          >
-            <RefreshCw size={16} />
-            Refresh
-          </button>
-          <button
-            onClick={() => setPreviewMode(previewMode === "matched" ? "all" : "matched")}
-            className="btn-ghost inline-flex items-center gap-2 rounded-2xl px-4 py-2 text-sm transition hover:opacity-90"
-          >
-            <Filter size={16} />
-            {previewMode === "matched" ? "Show all" : "Matched only"}
-          </button>
+export default function PreviewSection({ embedded = false }: { embedded?: boolean }): ReactElement {
+  const report = useStore((s) => s.report);
+  const targetPath = useStore((s) => s.targetPath);
+  const previewMode = useStore((s) => s.previewMode);
+  const setPreviewMode = useStore((s) => s.setPreviewMode);
+
+  const entries = (report?.entries ?? []).filter(
+    (entry) => previewMode === "all" || entry.status !== "ignored"
+  );
+  const visible = entries.slice(0, MAX_ROWS);
+
+  const emptyMessage = !targetPath
+    ? "Pick a folder to start."
+    : report
+      ? "No items match the current filters."
+      : "Building preview...";
+
+  return (
+    <section className={embedded ? "space-y-3" : "card space-y-4"}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-semibold uppercase tracking-wide">Preview</h2>
+          <p className="text-xs text-secondary">
+            Before and after for every item, including conflicts.
+          </p>
         </div>
+        <button
+          onClick={() => setPreviewMode(previewMode === "matched" ? "all" : "matched")}
+          className="btn-ghost inline-flex items-center gap-2 rounded-2xl px-3 py-1.5 text-xs"
+        >
+          <Filter size={14} />
+          {previewMode === "matched" ? "Show all items" : "Matched only"}
+        </button>
       </div>
 
-      <div className="space-y-2 max-h-96 overflow-y-auto">
-        {isLoading ? (
-          <div className="rounded-2xl border border-dashed border-[var(--border)] bg-[var(--panel-muted)] px-4 py-8 text-sm text-secondary">
-            Loading preview...
-          </div>
-        ) : items.length > 0 ? (
-          items.map((item, index) => (
-            <div
-              key={index}
-              className="rounded-xl border border-[var(--border)] bg-[var(--panel-muted)] p-2 text-xs"
-            >
-              <div className="flex items-center gap-2 flex-wrap">
-                <span
-                  className={`inline-block px-2 py-1 rounded text-[10px] font-semibold ${
-                    item.status === "matched"
-                      ? "bg-green-900/30 text-green-300"
-                      : item.status === "error"
-                        ? "bg-red-900/30 text-red-300"
-                        : "bg-slate-700/30 text-slate-300"
-                  }`}
-                >
-                  {item.status || "unknown"}
-                </span>
-                <code className="flex-1 truncate text-slate-400">{item.original_name || item.name || "Unknown"}</code>
-                {item.final_name && (
-                  <>
-                    <span className="text-slate-600">→</span>
-                    <code className="flex-1 truncate text-slate-200">{item.final_name}</code>
-                  </>
-                )}
-              </div>
-              {hasDestinationActions && item.destination && (
-                <div className="mt-1 text-[10px] text-slate-500">
-                  Destination: <code>{item.destination}</code>
-                </div>
-              )}
-              {item.error && (
-                <div className="mt-1 text-[10px] text-red-400">
-                  Error: {item.error}
-                </div>
-              )}
-            </div>
-          ))
+      <div
+        className={`space-y-2 overflow-y-auto pr-1 ${embedded ? "max-h-[55vh]" : "max-h-[60vh]"}`}
+      >
+        {visible.length > 0 ? (
+          visible.map((entry) => <EntryRow key={entry.original} entry={entry} />)
         ) : (
-          <div className="rounded-2xl border border-dashed border-[var(--border)] bg-[var(--panel-muted)] px-4 py-8 text-sm text-secondary">
-            No items to preview. Select a folder and filters to see results.
+          <div className="rounded-2xl border border-dashed border-[var(--border)] bg-[var(--panel-muted)] px-4 py-10 text-center text-sm text-secondary">
+            {emptyMessage}
           </div>
         )}
+        {entries.length > MAX_ROWS ? (
+          <p className="text-center text-xs text-muted">
+            Showing the first {MAX_ROWS} of {entries.length} items.
+          </p>
+        ) : null}
       </div>
     </section>
   );

@@ -1,9 +1,11 @@
 import { create } from "zustand";
+import type { Job, Report } from "../lib/tauriApi";
 
-// Types
 export interface Filter {
   id: string;
+  /** name | extension | size | date | file_type */
   field: string;
+  /** name: contains | equals | regex · size: > | < · date: before | after */
   operator: string;
   value: string;
 }
@@ -22,18 +24,8 @@ export interface Action {
 
 export interface DirectoryInfo {
   fileCount: number;
+  folderCount: number;
   lastScannedAt: string | null;
-}
-
-export interface Job {
-  path: string;
-  filters: Filter[];
-  actions: Action[];
-}
-
-export interface PreviewItem {
-  status: string;
-  [key: string]: unknown;
 }
 
 export interface AppStore {
@@ -43,10 +35,11 @@ export interface AppStore {
   themeMode: "dark" | "light";
   filters: Filter[];
   actions: Action[];
-  preview: PreviewItem[];
+  report: Report | null;
   previewMode: "matched" | "all";
   directoryInfo: DirectoryInfo;
   aiSuggestions: Job | null;
+  settingsOpen: boolean;
   isLoading: boolean;
   error: string;
   status: string;
@@ -55,16 +48,16 @@ export interface AppStore {
   setPrompt: (prompt: string) => void;
   setWorkspaceMode: (mode: "ui" | "ai") => void;
   toggleThemeMode: () => void;
-  setFilters: (f: Filter[]) => void;
   setActions: (a: Action[]) => void;
-  setPreview: (p: PreviewItem[]) => void;
+  setReport: (r: Report | null) => void;
   setPreviewMode: (mode: "matched" | "all") => void;
   setDirectoryInfo: (info: DirectoryInfo) => void;
   setAiSuggestions: (job: Job | null) => void;
+  setSettingsOpen: (open: boolean) => void;
   setLoading: (isLoading: boolean) => void;
   setError: (error: string) => void;
   setStatus: (status: string) => void;
-  setJob: (job: Job) => void;
+  applyJob: (job: Job) => void;
   addFilter: () => void;
   updateFilter: (id: string, patch: Partial<Filter>) => void;
   removeFilter: (id: string) => void;
@@ -74,6 +67,18 @@ export interface AppStore {
 }
 
 const createId = (): string => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+const THEME_KEY = "tinkerset.theme";
+
+function initialTheme(): "dark" | "light" {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === "dark" || saved === "light") return saved;
+  } catch {
+    // storage unavailable
+  }
+  return "dark";
+}
 
 const createEmptyFilter = (): Filter => ({
   id: createId(),
@@ -88,133 +93,101 @@ const createEmptyAction = (): Action => ({
   renameMode: "replace",
   find: "",
   replace: "",
-  value: "{name}-new",
+  value: "{name}",
   padding: 0,
   prefix: "",
   suffix: "",
 });
 
+/** Maps an engine filter (from the AI) back to the editable UI shape. */
+function toUiFilter(filter: Job["filters"][number]): Filter {
+  const value = Array.isArray(filter.value) ? filter.value.join(", ") : String(filter.value ?? "");
+  const map: Record<string, [string, string]> = {
+    extension: ["extension", "equals"],
+    name_contains: ["name", "contains"],
+    name_equals: ["name", "equals"],
+    name_regex: ["name", "regex"],
+    size_gt: ["size", ">"],
+    size_lt: ["size", "<"],
+    date_gt: ["date", "after"],
+    date_lt: ["date", "before"],
+    file_type: ["file_type", "equals"],
+  };
+  const [field, operator] = map[filter.type] ?? ["name", "contains"];
+  return { id: createId(), field, operator, value };
+}
+
+function toUiAction(action: Job["actions"][number]): Action {
+  return {
+    id: createId(),
+    type: action.type,
+    renameMode: action.renameMode ?? (action.find ? "replace" : "template"),
+    find: action.find ?? "",
+    replace: action.replace ?? "",
+    value: action.value ?? "",
+    padding: action.padding ?? 0,
+    prefix: action.prefix ?? "",
+    suffix: action.suffix ?? "",
+  };
+}
+
 export const useStore = create<AppStore>((set) => ({
   targetPath: "",
   prompt: "",
   workspaceMode: "ui",
-  themeMode: "dark",
+  themeMode: initialTheme(),
   filters: [],
   actions: [createEmptyAction()],
-  preview: [],
+  report: null,
   previewMode: "matched",
-  directoryInfo: { fileCount: 0, lastScannedAt: null },
+  directoryInfo: { fileCount: 0, folderCount: 0, lastScannedAt: null },
   aiSuggestions: null,
+  settingsOpen: false,
   isLoading: false,
   error: "",
   status: "Ready",
 
-  setTargetPath: (p) => set({ targetPath: p }),
+  setTargetPath: (targetPath) => set({ targetPath }),
   setPrompt: (prompt) => set({ prompt }),
   setWorkspaceMode: (workspaceMode) => set({ workspaceMode }),
   toggleThemeMode: () =>
-    set((state) => ({
-      themeMode: state.themeMode === "dark" ? "light" : "dark",
-    })),
-  setFilters: (f) => set({ filters: f }),
-  setActions: (a) => set({ actions: a }),
-  setPreview: (p) => set({ preview: p }),
+    set((state) => {
+      const themeMode = state.themeMode === "dark" ? "light" : "dark";
+      try {
+        localStorage.setItem(THEME_KEY, themeMode);
+      } catch {
+        // storage unavailable
+      }
+      return { themeMode };
+    }),
+  setActions: (actions) => set({ actions }),
+  setReport: (report) => set({ report }),
   setPreviewMode: (previewMode) => set({ previewMode }),
   setDirectoryInfo: (directoryInfo) => set({ directoryInfo }),
   setAiSuggestions: (aiSuggestions) => set({ aiSuggestions }),
+  setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   setLoading: (isLoading) => set({ isLoading }),
   setError: (error) => set({ error }),
   setStatus: (status) => set({ status }),
 
-  setJob: (job: Job) =>
-    set(() => {
-      const mapFilter = (filter: Partial<Filter> & { type?: string; value?: unknown }) => {
-        const field = filter.field ?? filter.type ?? "name";
-        const operator =
-          filter.operator ??
-          (filter.type === "name_regex"
-            ? "regex"
-            : filter.type === "name_contains"
-            ? "contains"
-            : filter.type === "size_gt" || filter.type === "date_gt"
-            ? ">"
-            : filter.type === "size_lt" || filter.type === "date_lt"
-            ? "<"
-            : "equals");
-
-        const value = Array.isArray(filter.value)
-          ? (filter.value as unknown[]).join(", ")
-          : String(filter.value ?? "");
-
-        return {
-          id: createId(),
-          field:
-            field === "extension"
-              ? "extension"
-              : field === "name_regex" || field === "name_contains"
-              ? "name"
-              : field === "size_gt" || field === "size_lt"
-              ? "size"
-              : field === "date_gt" || field === "date_lt"
-              ? "date"
-              : field === "file_type"
-              ? "file_type"
-              : "name",
-          operator,
-          value,
-        } as Filter;
-      };
-
-      const mapAction = (action: Partial<Action> & { renameMode?: string }) => ({
-        id: createId(),
-        type: action.type ?? "rename",
-        renameMode: action.renameMode ?? (action.find || action.replace ? "replace" : "template"),
-        find: String(action.find ?? ""),
-        replace: String(action.replace ?? ""),
-        value: String(action.value ?? ""),
-        padding: action.padding ?? 0,
-        prefix: String(action.prefix ?? ""),
-        suffix: String(action.suffix ?? ""),
-      } as Action);
-
-      return {
-        targetPath: job?.path ?? "",
-        filters: (job?.filters ?? []).map((f) => mapFilter(f as any)),
-        actions: (job?.actions ?? []).map((a) => mapAction(a as any)),
-      };
+  applyJob: (job) =>
+    set({
+      filters: job.filters.map(toUiFilter),
+      actions: job.actions.map(toUiAction),
+      workspaceMode: "ui",
     }),
 
-  addFilter: () =>
-    set((state) => ({
-      filters: [...state.filters, createEmptyFilter()],
-    })),
-
+  addFilter: () => set((state) => ({ filters: [...state.filters, createEmptyFilter()] })),
   updateFilter: (id, patch) =>
     set((state) => ({
-      filters: state.filters.map((filter) =>
-        filter.id === id ? { ...filter, ...patch } : filter
-      ),
+      filters: state.filters.map((filter) => (filter.id === id ? { ...filter, ...patch } : filter)),
     })),
+  removeFilter: (id) => set((state) => ({ filters: state.filters.filter((f) => f.id !== id) })),
 
-  removeFilter: (id) =>
-    set((state) => ({
-      filters: state.filters.filter((filter) => filter.id !== id),
-    })),
-
-  addAction: () =>
-    set((state) => ({
-      actions: [...state.actions, createEmptyAction()],
-    })),
-
+  addAction: () => set((state) => ({ actions: [...state.actions, createEmptyAction()] })),
   updateAction: (id, patch) =>
     set((state) => ({
-      actions: state.actions.map((action) =>
-        action.id === id ? { ...action, ...patch } : action
-      ),
+      actions: state.actions.map((action) => (action.id === id ? { ...action, ...patch } : action)),
     })),
-
-  removeAction: (id) =>
-    set((state) => ({
-      actions: state.actions.filter((action) => action.id !== id),
-    })),
+  removeAction: (id) => set((state) => ({ actions: state.actions.filter((a) => a.id !== id) })),
 }));

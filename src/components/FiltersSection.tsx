@@ -16,17 +16,24 @@ const fieldOptions: FieldOption[] = [
 ];
 
 const operatorOptions: Record<string, string[]> = {
-  name: ["regex", "equals", "contains"],
-  extension: ["equals", "contains"],
-  size: ["<", ">", "equals"],
-  date: ["before", "after", "equals"],
+  name: ["contains", "equals", "regex"],
+  extension: ["is one of"],
+  size: [">", "<"],
+  date: ["before", "after"],
   file_type: [],
+};
+
+const placeholders: Record<string, string> = {
+  name: "e.g. One Piece",
+  extension: "e.g. jpg, png, webp",
+  size: "e.g. 500 KB, 10 MB",
+  date: "YYYY-MM-DD",
 };
 
 function getDefaultValue(field: string): string {
   switch (field) {
     case "size":
-      return "1024";
+      return "10 MB";
     case "date":
       return new Date().toISOString().slice(0, 10);
     case "extension":
@@ -34,7 +41,7 @@ function getDefaultValue(field: string): string {
     case "file_type":
       return "files";
     default:
-      return ".*";
+      return "";
   }
 }
 
@@ -48,8 +55,10 @@ export default function FiltersSection(): ReactElement {
     <section className="card space-y-4">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--text-main)]">Filters</h2>
-          <p className="text-xs text-secondary">Select conditions for matched files.</p>
+          <h2 className="text-sm font-semibold uppercase tracking-wide ">Filters</h2>
+          <p className="text-xs text-secondary">
+            Items must match every condition. No filters = everything.
+          </p>
         </div>
         <button
           onClick={addFilter}
@@ -61,13 +70,15 @@ export default function FiltersSection(): ReactElement {
       </div>
 
       <div className="space-y-3">
-        {filters.map((filter, index) => (
+        {filters.map((filter) => (
           <div
             key={filter.id}
             className="grid gap-2 rounded-2xl border border-[var(--border)] bg-[var(--panel-muted)] p-3 xl:grid-cols-[1fr_1fr_1.5fr_auto]"
           >
             <div>
-              <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">Field</label>
+              <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">
+                Field
+              </label>
               <select
                 value={filter.field}
                 onChange={(event: ChangeEvent<HTMLSelectElement>) => {
@@ -91,7 +102,9 @@ export default function FiltersSection(): ReactElement {
             {filter.field === "file_type" ? (
               <>
                 <div>
-                  <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">Selection</label>
+                  <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">
+                    Selection
+                  </label>
                   <select
                     value={filter.value}
                     onChange={(event: ChangeEvent<HTMLSelectElement>) =>
@@ -109,7 +122,9 @@ export default function FiltersSection(): ReactElement {
             ) : (
               <>
                 <div>
-                  <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">Operator</label>
+                  <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">
+                    Operator
+                  </label>
                   <select
                     value={filter.operator}
                     onChange={(event: ChangeEvent<HTMLSelectElement>) =>
@@ -126,13 +141,16 @@ export default function FiltersSection(): ReactElement {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">Value</label>
+                  <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">
+                    Value
+                  </label>
                   <input
+                    type={filter.field === "date" ? "date" : "text"}
                     value={filter.value}
                     onChange={(event: ChangeEvent<HTMLInputElement>) =>
                       updateFilter(filter.id, { value: event.target.value })
                     }
-                    placeholder={index === 0 ? "e.g. report, txt, 1200, 2026-05-01" : "Value"}
+                    placeholder={placeholders[filter.field] ?? "Value"}
                     className="field input-focus w-full rounded-xl px-3 py-2 text-sm placeholder:text-muted"
                   />
                 </div>
@@ -143,7 +161,7 @@ export default function FiltersSection(): ReactElement {
               <button
                 onClick={() => removeFilter(filter.id)}
                 className="btn-ghost inline-flex h-10 items-center justify-center rounded-xl px-3 transition hover:opacity-90"
-                aria-label="RemoveFilterButton"
+                aria-label="Remove filter"
               >
                 <X size={16} />
               </button>

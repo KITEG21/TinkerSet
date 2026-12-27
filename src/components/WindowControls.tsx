@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, ReactElement } from "react";
-import { isTauri } from "@tauri-apps/api/core";
+import { inDesktopApp } from "../lib/tauriApi";
 import { Maximize2, Minus, Square, X } from "lucide-react";
 
 interface TauriWindow {
@@ -12,17 +12,13 @@ interface TauriWindow {
   startDragging(): Promise<void>;
 }
 
-function isTauriRuntime(): boolean {
-  return typeof window !== "undefined" && (isTauri() || Boolean((window as any).__TAURI_INTERNALS__));
-}
-
 export default function WindowControls(): ReactElement {
   const [isMaximized, setIsMaximized] = useState(false);
   const windowRef = useRef<TauriWindow | null>(null);
   const windowPromiseRef = useRef<Promise<TauriWindow | null> | null>(null);
 
   const getWindow = async (): Promise<TauriWindow | null> => {
-    if (!isTauriRuntime()) return null;
+    if (!inDesktopApp()) return null;
 
     if (windowRef.current) {
       return windowRef.current;

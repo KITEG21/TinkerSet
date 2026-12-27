@@ -15,7 +15,7 @@ export default function ActionsSection(): ReactElement {
   const [reorderOpen, setReorderOpen] = useState(false);
 
   const handlePickDestination = async (actionId: string): Promise<void> => {
-    const selected = await pickFolder();
+    const selected = await pickFolder("Select the destination folder");
     if (selected) {
       updateAction(actionId, { value: selected });
     }
@@ -27,16 +27,23 @@ export default function ActionsSection(): ReactElement {
     return (
       <div className="flex flex-col gap-3">
         <div>
-          <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">Rename mode</label>
+          <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">
+            Rename mode
+          </label>
           <select
             value={renameMode}
             onChange={(event: ChangeEvent<HTMLSelectElement>) =>
               updateAction(action.id, {
                 renameMode: event.target.value,
                 find: event.target.value === "replace" ? (action.find ?? "") : (action.find ?? ""),
-                replace: event.target.value === "replace" ? (action.replace ?? "") : (action.replace ?? ""),
-                value: event.target.value === "template" ? (action.value ?? "") : (action.value ?? "1"),
-                padding: event.target.value === "number_sequential" ? (action.padding ?? 0) : undefined,
+                replace:
+                  event.target.value === "replace"
+                    ? (action.replace ?? "")
+                    : (action.replace ?? ""),
+                value:
+                  event.target.value === "template" ? (action.value ?? "") : (action.value ?? "1"),
+                padding:
+                  event.target.value === "number_sequential" ? (action.padding ?? 0) : undefined,
               })
             }
             className="field input-focus w-full rounded-xl px-3 py-2 text-sm"
@@ -50,16 +57,22 @@ export default function ActionsSection(): ReactElement {
         {renameMode === "replace" ? (
           <div className="grid gap-2 md:grid-cols-2">
             <div>
-              <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">Find</label>
+              <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">
+                Find
+              </label>
               <input
                 value={action.find || ""}
-                onChange={(event: ChangeEvent<HTMLInputElement>) => updateAction(action.id, { find: event.target.value })}
+                onChange={(event: ChangeEvent<HTMLInputElement>) =>
+                  updateAction(action.id, { find: event.target.value })
+                }
                 placeholder="One Piece "
                 className="field input-focus w-full rounded-xl px-3 py-2 text-sm placeholder:text-muted"
               />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">Replace with</label>
+              <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">
+                Replace with
+              </label>
               <input
                 value={action.replace || ""}
                 onChange={(event: ChangeEvent<HTMLInputElement>) =>
@@ -74,7 +87,9 @@ export default function ActionsSection(): ReactElement {
           <div className="grid gap-3">
             <div className="grid gap-2 md:grid-cols-2">
               <div>
-                <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">Start number</label>
+                <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">
+                  Start number
+                </label>
                 <input
                   type="number"
                   value={action.value || "1"}
@@ -86,7 +101,9 @@ export default function ActionsSection(): ReactElement {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">Padding (0 = none)</label>
+                <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">
+                  Padding (0 = none)
+                </label>
                 <input
                   type="number"
                   value={action.padding ?? 0}
@@ -101,7 +118,9 @@ export default function ActionsSection(): ReactElement {
             </div>
             <div className="grid gap-2 md:grid-cols-2">
               <div>
-                <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">Prefix (optional)</label>
+                <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">
+                  Prefix (optional)
+                </label>
                 <input
                   value={action.prefix || ""}
                   onChange={(event: ChangeEvent<HTMLInputElement>) =>
@@ -112,7 +131,9 @@ export default function ActionsSection(): ReactElement {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">Suffix (optional)</label>
+                <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">
+                  Suffix (optional)
+                </label>
                 <input
                   value={action.suffix || ""}
                   onChange={(event: ChangeEvent<HTMLInputElement>) =>
@@ -123,18 +144,27 @@ export default function ActionsSection(): ReactElement {
                 />
               </div>
             </div>
-            <p className="text-[11px] text-muted">Example: ep_ + 01 + _v2 → "ep_01_v2" (with .ext preserved for files)</p>
+            <p className="text-[11px] text-muted">
+              Example: ep_ + 01 + _v2 → "ep_01_v2" (with .ext preserved for files)
+            </p>
           </div>
         ) : (
           <div>
-            <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">Template</label>
+            <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">
+              Template
+            </label>
             <input
               value={action.value}
-              onChange={(event: ChangeEvent<HTMLInputElement>) => updateAction(action.id, { value: event.target.value })}
+              onChange={(event: ChangeEvent<HTMLInputElement>) =>
+                updateAction(action.id, { value: event.target.value })
+              }
               placeholder="e.g. op {name}"
               className="field input-focus w-full rounded-xl px-3 py-2 text-sm placeholder:text-muted"
             />
-            <p className="mt-1 text-[11px] text-muted">Use {"{name}"} for the current file name and keep the rest as needed.</p>
+            <p className="mt-1 text-[11px] text-muted">
+              {"{name}"} = current name, {"{ext}"} = extension, {"{1}"}, {"{2}"}… = groups captured
+              by a regex name filter. The extension is kept automatically.
+            </p>
           </div>
         )}
 
@@ -144,7 +174,7 @@ export default function ActionsSection(): ReactElement {
             ? "One Piece 01.mp4 → op 01.mp4"
             : renameMode === "number_sequential"
               ? "Dragon Ball S1 → ep_01_v2 (with prefix+number+suffix)"
-              : "One Piece 01.mp4 → op One Piece 01.mp4"}
+              : "One Piece 01.mp4 → One Piece 01 (old).mp4 with template {name} (old)"}
         </p>
       </div>
     );
@@ -163,9 +193,8 @@ export default function ActionsSection(): ReactElement {
     <section className="card space-y-4">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--text-main)]">Actions</h2>
-          <p className="text-xs text-secondary">Choose what happens to each matched file.</p>
-          <p className="mt-1 text-[11px] text-muted">Move and copy use a destination folder and will auto-rename on conflicts.</p>
+          <h2 className="text-sm font-semibold uppercase tracking-wide ">Actions</h2>
+          <p className="text-xs text-secondary">Applied in order to every matched item.</p>
         </div>
         <div className="flex gap-2">
           <button
@@ -192,7 +221,9 @@ export default function ActionsSection(): ReactElement {
             className="grid gap-2 rounded-2xl border border-[var(--border)] bg-[var(--panel-muted)] p-3 xl:grid-cols-[1fr_1.5fr_auto]"
           >
             <div>
-              <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">Action</label>
+              <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">
+                Action
+              </label>
               <select
                 value={action.type}
                 onChange={(event: ChangeEvent<HTMLSelectElement>) =>
@@ -210,7 +241,9 @@ export default function ActionsSection(): ReactElement {
 
             <div>
               <label className="mb-1 block text-[11px] uppercase tracking-wide text-muted">
-                {action.type === "move" || action.type === "copy" ? "Destination folder" : "Pattern / value"}
+                {action.type === "move" || action.type === "copy"
+                  ? "Destination folder"
+                  : "Pattern / value"}
               </label>
 
               {action.type === "move" || action.type === "copy" ? (
@@ -221,7 +254,7 @@ export default function ActionsSection(): ReactElement {
                       onChange={(event: ChangeEvent<HTMLInputElement>) =>
                         updateAction(action.id, { value: event.target.value })
                       }
-                      placeholder="Choose a folder"
+                      placeholder="./photos or C:\Backup"
                       className="field input-focus min-w-0 flex-1 rounded-xl px-3 py-2 text-sm placeholder:text-muted"
                     />
                     <button
@@ -232,20 +265,17 @@ export default function ActionsSection(): ReactElement {
                       Pick folder
                     </button>
                   </div>
-                  <p className="text-[11px] text-muted">Existing files in the destination will be auto-renamed to avoid overwriting.</p>
+                  <p className="text-[11px] text-muted">
+                    Relative paths like ./photos are created inside the selected folder. Name
+                    conflicts get a (1) suffix.
+                  </p>
                 </div>
               ) : action.type === "rename" ? (
                 renderRenameEditor(action)
               ) : (
-                <input
-                  value={action.value}
-                  onChange={(event: ChangeEvent<HTMLInputElement>) =>
-                    updateAction(action.id, { value: event.target.value })
-                  }
-                  placeholder={action.type === "delete" ? "No value needed" : "Value"}
-                  className="field input-focus w-full rounded-xl px-3 py-2 text-sm placeholder:text-muted"
-                  disabled={action.type === "delete"}
-                />
+                <p className="rounded-xl border border-[var(--border)] px-3 py-2 text-sm text-secondary">
+                  Matched items are moved to the Recycle Bin, so they can be restored.
+                </p>
               )}
             </div>
 

@@ -1,18 +1,24 @@
 {
-  "name": "tinkerset-frontend",
-  "version": "0.1.0",
+  "name": "tinkerset",
+  "version": "1.0.0",
   "private": true,
+  "description": "TinkerSet - visual and AI-assisted bulk file organizer (Tauri + React + Rust)",
+  "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
-    "tauri:dev": "set \"PATH=C:\\msys64\\mingw64\\bin;%PATH%\" && tauri dev"
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build"
   },
   "dependencies": {
+    "@fontsource/playfair-display": "^5.3.1",
+    "@fontsource/source-sans-3": "^5.3.2",
     "@tauri-apps/api": "^2.7.0",
     "@tauri-apps/plugin-dialog": "^2.2.0",
     "lucide-react": "^0.257.0",
@@ -22,7 +28,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
-    "@tauri-apps/cli": "^2.0.0",
+    "@tauri-apps/cli": "^2.7.0",
     "@types/node": "^20.0.0",
     "@types/react": "^18.2.0",
     "@types/react-dom": "^18.2.0",

@@ -2,6 +2,7 @@
   "name": "tinkerset",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "description": "TinkerSet - visual and AI-assisted bulk file organizer (Tauri + React + Rust)",
   "type": "module",
   "scripts": {

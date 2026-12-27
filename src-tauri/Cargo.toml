@@ -3,6 +3,7 @@ name = "tinkerset"
 version = "1.0.0"
 description = "Visual and AI-assisted bulk file organizer"
 authors = ["Gabriel RD"]
+license = "MIT"
 repository = "https://github.com/KITEG21/TinkerSet"
 edition = "2021"
 rust-version = "1.77.2"

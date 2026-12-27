@@ -92,3 +92,7 @@ git push --follow-tags   # the workflow builds and publishes the release
 ```
 
 The app version comes from `package.json`. The workflow fails early if the tag doesn't match it. You can also run the workflow manually from the Actions tab to build the files without publishing a release.
+
+## License
+
+[MIT](LICENSE)

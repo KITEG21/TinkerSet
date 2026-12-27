@@ -1,0 +1,77 @@
+name: Release
+
+# Push a tag like v1.2.0 (matching "version" in package.json) to build the
+# Windows installer + portable exe and publish them as a GitHub Release.
+# Run it manually from the Actions tab to just build and download the files.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Read version
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          "version=$version" >> $env:GITHUB_OUTPUT
+          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -ne "v$version") {
+            Write-Error "Tag ${{ github.ref_name }} does not match package.json version $version. Run 'npm version <x.y.z>' first."
+            exit 1
+          }
+
+      - run: npm ci
+      - run: cargo test --manifest-path src-tauri/Cargo.toml
+      - run: npm run tauri:build
+
+      - name: Collect artifacts
+        shell: pwsh
+        run: |
+          $v = "${{ steps.version.outputs.version }}"
+          New-Item -ItemType Directory -Force release | Out-Null
+          Copy-Item "src-tauri/target/release/bundle/nsis/*-setup.exe" "release/TinkerSet_${v}_x64-setup.exe"
+          Copy-Item "src-tauri/target/release/tinkerset.exe" "release/TinkerSet_${v}_x64-portable.exe"
+          Get-ChildItem release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TinkerSet-${{ steps.version.outputs.version }}-windows
+          path: release/*.exe
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: TinkerSet ${{ github.ref_name }}
+          files: release/*.exe
+          generate_release_notes: true
+          body: |
+            ## Download
+
+            | File | Description |
+            | --- | --- |
+            | `TinkerSet_${{ steps.version.outputs.version }}_x64-setup.exe` | Installer (recommended). No admin rights needed; adds a Start menu entry and an uninstaller. |
+            | `TinkerSet_${{ steps.version.outputs.version }}_x64-portable.exe` | Single executable, no installation. |
+
+            Requires Windows 10/11 with the Microsoft Edge WebView2 runtime (preinstalled on Windows 11; the installer adds it if missing).
+
+            > The executables are not code-signed, so Windows SmartScreen may show a warning. Click **More info → Run anyway**.

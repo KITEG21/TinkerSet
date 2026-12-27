@@ -1,166 +1,94 @@
-# AI File Manager
+# TinkerSet
 
-AI File Manager is a desktop application built with **Tauri**, **React**, and **FastAPI** for organizing files in a local folder. It is designed to help users define file rules visually or through natural language, preview the results before applying them, and then execute the selected changes safely.
+**Bulk file organizer for Windows, built visually or from a plain-language request.**
+Filter files by name, extension, size or date, then rename, move, copy or delete them in one go, with a live preview of every change before anything touches the disk.
 
-![alt text](image.png)
+[**⬇ Download the latest release**](https://github.com/KITEG21/TinkerSet/releases/latest)
 
-> Internal project name: **TinkerSet**.
+![TinkerSet editor: renaming episodes with a regex capture and a live preview](docs/screenshots/editor.png)
 
-## What the app does
+## Features
 
-The app focuses on two main workflows:
+- **Visual workflow editor.** Combine filters (extension, name contains / equals / regex, size, modified date, files vs folders) with an ordered chain of actions.
+- **Live preview.** Every edit recomputes the before → after list, including name conflicts (`photo (1).jpg`), copies and deletions. The preview and the real run share one planner, so what you see is what you get.
+- **Rename modes.** Find and replace, templates (`{name}`, `{ext}`, regex captures `{1}`, `{2}`…) and sequential numbering with padding, prefix and suffix (natural sort: `ep 2` comes before `ep 10`).
+- **Safe by design.** Changes only run after a review dialog. Existing files are never overwritten, deletions go to the Recycle Bin, and folders are processed after their contents so nested renames don't break.
+- **AI assistant.** Describe the task ("copy videos larger than 100 MB to ./backup", "numera las carpetas con 2 dígitos") and it fills in the editor for you to review. Works with Groq, OpenAI, a local Ollama model or any OpenAI-compatible API. It also works **offline** with a built-in rule-based interpreter (English and Spanish), with no API key.
+- **Small and self-contained.** A single native executable (Rust + WebView2), no runtime to install.
 
-### 1. Visual file organization
-You can manually build a file workflow by choosing:
+| AI assistant (offline rules)                                                         | Review before applying                                             |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| ![AI assistant turning a request into a workflow](docs/screenshots/ai-assistant.png) | ![Review dialog listing every change](docs/screenshots/review.png) |
 
-- a target folder
-- one or more filters to select files
-- one or more actions to apply to the selected items
+| AI provider settings                                   | Dark theme                               |
+| ------------------------------------------------------ | ---------------------------------------- |
+| ![AI provider settings](docs/screenshots/settings.png) | ![Dark theme](docs/screenshots/dark.png) |
 
-The application then generates a **preview** of the results before any change is made.
+## Install
 
-### 2. AI-assisted workflow generation
-You can also describe what you want in plain language and let the AI assistant generate a suggested workflow. The AI output can then be reviewed and adjusted in the visual editor before execution.
+Download one of the files from the [Releases page](https://github.com/KITEG21/TinkerSet/releases/latest):
 
-![alt text](image-2.png)
+- `TinkerSet_x.y.z_x64-setup.exe`: installer (no admin rights needed, adds a Start menu entry and an uninstaller).
+- `TinkerSet_x.y.z_x64-portable.exe`: a single executable you can run from anywhere.
 
-## Main functionalities
+Requires Windows 10 or 11 with the WebView2 runtime (preinstalled on Windows 11; the installer adds it if missing). The binaries are not code-signed, so SmartScreen may warn on first launch: choose **More info → Run anyway**.
 
-### Folder-based processing
-- Select a local folder as the target workspace
-- Scan the folder contents from the desktop app
-- Work on files and, when needed, folders too
+### AI provider (optional)
 
-### Filters
-The app can filter items using rules such as:
-- file extension
-- file name exact match
-- name contains text
-- name regex patterns
-- file size greater than / less than a threshold
-- modification date before / after a date
-- file type: files, folders, or both
+Open **AI settings** in the app and pick a provider:
 
-![alt text](image-5.png)
+| Provider      | Needs                                                          | Default model             |
+| ------------- | -------------------------------------------------------------- | ------------------------- |
+| Offline rules | nothing                                                        | —                         |
+| Groq          | free API key from [console.groq.com](https://console.groq.com) | `llama-3.3-70b-versatile` |
+| OpenAI        | API key                                                        | `gpt-4o-mini`             |
+| Ollama        | [Ollama](https://ollama.com) running locally                   | `llama3.2`                |
+| Custom        | any OpenAI-compatible `/chat/completions` endpoint             | —                         |
 
-### Actions
-The app can apply these actions to matched items:
-- rename using a template
-- rename by replacing text
-- sequential numbering with optional padding
-- move items to another folder
-- copy items to another folder
-- delete items
+Settings are stored in `%APPDATA%\com.gabrielrd.tinkerset\settings.json`. Only your prompt and, if enabled, up to 40 file names are sent to the provider. If the provider fails, the offline interpreter is used and the app tells you so.
 
-![alt text](image-4.png)
+## Architecture
 
-### Safe preview workflow
-- Preview mode shows what would happen before anything is changed
-- Execution mode only runs after review and confirmation
-- If the app is in AI mode, it does not execute changes directly
-
-![alt text](image-1.png)
-
-### Desktop and backend architecture
-- The **Tauri + React** frontend provides the desktop UI
-- The **FastAPI** backend processes jobs, previews actions, and executes file operations
-- The app can run locally during development and communicate with the backend through `http://127.0.0.1:8000`
-
-## How the app works
-
-1. You select a target folder.
-2. You define filters to decide which files should be affected.
-3. You define actions to transform or move the matched items.
-4. The app generates a preview of the result.
-5. You review the changes.
-6. If everything looks correct, you confirm execution.
-
-In AI mode, the process is similar, but the workflow is generated from a prompt instead of being built manually.
-
-## Installation for project contributors
-
-### Prerequisites
-
-Install the following tools before working on the project:
-
-- **Node.js** and **npm**
-- **Python 3.9+**
-- **Rust** toolchain for Tauri builds
-- **MSYS2 / mingw64** on Windows
-- **PowerShell 5.1+** on Windows
-
-On Windows, make sure this directory is available in `PATH` when building Tauri:
-
-- `C:\msys64\mingw64\bin`
-
-### 1. Clone the repository
-
-```bash
-git clone <repository-url>
-cd ai-file-manager
+```
+React + TypeScript UI (Vite, Tailwind, Zustand)
+        │  Tauri IPC (invoke)
+        ▼
+Rust core (src-tauri/src)
+  ├─ engine.rs    scan → filter → plan → execute (shared by preview and run)
+  ├─ llm.rs       prompt → job: OpenAI-compatible client, validation, offline rules
+  ├─ settings.rs  AI provider settings (per-user JSON)
+  └─ models.rs    types shared with the frontend
 ```
 
-### 2. Install frontend dependencies
+All file operations happen in Rust. The planner simulates the filesystem (claimed and freed names) so the preview matches execution exactly, and execution re-checks that every destination is still free before moving anything.
 
-From the project root:
+## Development
+
+Prerequisites: [Node.js 20+](https://nodejs.org), [Rust](https://rustup.rs) (MSVC toolchain) and the Visual Studio C++ Build Tools ([Tauri prerequisites](https://tauri.app/start/prerequisites/)).
 
 ```bash
-cd frontend
 npm install
+npm run tauri:dev     # run the desktop app with hot reload
+npm run tauri:build   # build the installer and exe locally
 ```
 
-### 3. Install backend dependencies
+Built files end up in `src-tauri/target/release/` (`tinkerset.exe`) and `src-tauri/target/release/bundle/nsis/` (installer).
 
-The backend uses FastAPI and several Python packages. Install the needed dependencies with:
+Checks:
 
 ```bash
-python -m pip install -r requirements.txt
+npm run lint
+npm run build                                   # typecheck + bundle the UI
+cargo test --manifest-path src-tauri/Cargo.toml # engine and AI-parsing tests
 ```
 
-If you prefer, you can install them inside a virtual environment.
+## Releasing
 
-The reusable Python utilities now live under scripts/ and the standalone checks live under tests/.
-
-### 4. Configure environment variables
-
-Create a `.env` file in the project root if you want to customize the AI provider or model settings.
-
-Example variables used by the backend:
-
-```env
-AFM_LLM_PROVIDER=groq
-AFM_GROQ_BASE_URL=https://api.groq.com/openai/v1
-AFM_GROQ_MODEL=llama-3.3-70b-versatile
-```
-
-### 5. Run the app in development
-
-From the project root:
+Releases are built by GitHub Actions ([.github/workflows/release.yml](.github/workflows/release.yml)) on a Windows runner:
 
 ```bash
-npm run tauri:dev
+npm version 1.1.0        # bumps package.json, commits and creates tag v1.1.0
+git push --follow-tags   # the workflow builds and publishes the release
 ```
 
-This starts the Tauri desktop app with the frontend and backend connected for local development.
-
-## Useful project scripts
-
-From the project root:
-
-- `npm run frontend:dev` — run the frontend in Vite dev mode
-- `npm run frontend:build` — build the frontend
-- `npm run backend:dev` — run the FastAPI backend
-- `npm run tauri:dev` — run the desktop app in development
-- `npm run tauri:build` — build the release version
-
-You can also run the Python maintenance helpers directly from scripts/, for example:
-
-- `python scripts/convert_icon.py`
-- `python scripts/update_prompt.py`
-- `python tests/test_ui.py`
-
-## Notes
-
-- The app is designed for local file management on the user's machine.
-- Preview before execution is the recommended workflow for safety.
-- AI suggestions are only a starting point and should be reviewed before applying them.
+The app version comes from `package.json`. The workflow fails early if the tag doesn't match it. You can also run the workflow manually from the Actions tab to build the files without publishing a release.

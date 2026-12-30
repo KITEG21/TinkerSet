@@ -87,8 +87,7 @@ struct VirtualFs {
 
 impl VirtualFs {
     fn key(path: &Path) -> String {
-        // Windows file names are case-insensitive.
-        path.to_string_lossy().to_lowercase()
+        path_key(path)
     }
 
     fn exists(&self, path: &Path) -> bool {
@@ -451,8 +450,8 @@ fn perform(step: &Step) -> Result<(), String> {
             }
             match fs::rename(from, to) {
                 Ok(()) => Ok(()),
-                // `rename` cannot cross drives; fall back to copy + delete.
-                Err(_) if root_of(from) != root_of(to) => {
+                // `rename` cannot cross drives/filesystems; fall back to copy + delete.
+                Err(e) if crosses_devices(&e) || root_of(from) != root_of(to) => {
                     copy_any(from, to)?;
                     remove_any(from).map_err(|e| format!("Copied but could not remove the original: {e}"))
                 }
@@ -463,13 +462,31 @@ fn perform(step: &Step) -> Result<(), String> {
             ensure_free(from, to)?;
             copy_any(from, to)
         }
-        Step::Trash(path) => trash::delete(path).map_err(|e| format!("Cannot move to the recycle bin: {e}")),
+        Step::Trash(path) => trash::delete(path).map_err(|e| format!("Cannot move to the trash: {e}")),
     }
 }
 
-/// `fs::rename` silently overwrites on Windows, so refuse to touch an existing target.
+/// Comparison key for a path: case-insensitive where the filesystem usually is
+/// (Windows, macOS), exact on Linux where `a.txt` and `A.txt` are different files.
+fn path_key(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    if cfg!(any(windows, target_os = "macos")) {
+        text.to_lowercase()
+    } else {
+        text.into_owned()
+    }
+}
+
+fn crosses_devices(error: &std::io::Error) -> bool {
+    // ERROR_NOT_SAME_DEVICE on Windows, EXDEV on Unix.
+    let code = if cfg!(windows) { 17 } else { 18 };
+    error.raw_os_error() == Some(code)
+}
+
+/// `fs::rename` silently overwrites an existing target, so refuse to touch one.
+/// Renaming a file onto itself (e.g. only changing case on Windows) is allowed.
 fn ensure_free(from: &Path, to: &Path) -> Result<(), String> {
-    let same = from.to_string_lossy().to_lowercase() == to.to_string_lossy().to_lowercase();
+    let same = path_key(from) == path_key(to);
     if to.exists() && !same {
         return Err(format!("Destination already exists: {}", to.display()));
     }
@@ -790,6 +807,22 @@ mod tests {
         assert!(dir.path().join("x (1).txt").exists());
         assert!(dir.path().join("x.txt").exists());
         assert!(!dir.path().join("a.txt").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn case_only_differences_never_overwrite_on_linux() {
+        let dir = setup(&[]);
+        fs::write(dir.path().join("a.txt"), "lower").unwrap();
+        fs::write(dir.path().join("A.txt"), "upper").unwrap();
+        let mut replace = action("rename", "");
+        replace.rename_mode = Some("replace".into());
+        replace.find = Some("a".into());
+        replace.replace = Some("A".into());
+        let report = Engine::new(&job(dir.path(), vec![], vec![replace])).unwrap().run(true).unwrap();
+        assert_eq!(report.errors, 0);
+        assert_eq!(fs::read_to_string(dir.path().join("A.txt")).unwrap(), "upper");
+        assert_eq!(fs::read_to_string(dir.path().join("A (1).txt")).unwrap(), "lower");
     }
 
     #[test]

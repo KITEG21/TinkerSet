@@ -1,7 +1,7 @@
 import React, { useState, ReactElement, ChangeEvent } from "react";
 import { FolderOpen, Plus, X, ListOrdered } from "lucide-react";
 import { useStore, Action } from "../store/useStore";
-import { pickFolder } from "../lib/tauriApi";
+import { pickFolder, BACKUP_PLACEHOLDER, TRASH_NAME } from "../lib/tauriApi";
 import ActionReorderModal from "./ActionReorderModal";
 
 const actionTypes = ["rename", "move", "copy", "delete"];
@@ -254,7 +254,7 @@ export default function ActionsSection(): ReactElement {
                       onChange={(event: ChangeEvent<HTMLInputElement>) =>
                         updateAction(action.id, { value: event.target.value })
                       }
-                      placeholder="./photos or C:\Backup"
+                      placeholder={BACKUP_PLACEHOLDER}
                       className="field input-focus min-w-0 flex-1 rounded-xl px-3 py-2 text-sm placeholder:text-muted"
                     />
                     <button
@@ -274,7 +274,7 @@ export default function ActionsSection(): ReactElement {
                 renderRenameEditor(action)
               ) : (
                 <p className="rounded-xl border border-[var(--border)] px-3 py-2 text-sm text-secondary">
-                  Matched items are moved to the Recycle Bin, so they can be restored.
+                  Matched items are moved to the {TRASH_NAME}, so they can be restored.
                 </p>
               )}
             </div>

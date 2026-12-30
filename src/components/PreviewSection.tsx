@@ -1,7 +1,7 @@
 import React, { ReactElement } from "react";
 import { ArrowRight, Copy, File, Filter, Folder, Trash2 } from "lucide-react";
 import { useStore } from "../store/useStore";
-import type { Entry } from "../lib/tauriApi";
+import { TRASH_NAME, type Entry } from "../lib/tauriApi";
 
 const MAX_ROWS = 500;
 
@@ -26,7 +26,7 @@ function EntryRow({ entry }: { entry: Entry }): ReactElement {
         </code>
         {entry.deleted ? (
           <span className="inline-flex items-center gap-1 text-[var(--danger)]">
-            <Trash2 size={13} /> Recycle bin
+            <Trash2 size={13} /> {TRASH_NAME}
           </span>
         ) : changed ? (
           <>

@@ -7,6 +7,7 @@ import {
   type Interpretation,
   type JobAction,
   type JobFilter,
+  TRASH_NAME,
 } from "../lib/tauriApi";
 
 const EXAMPLES = [
@@ -30,7 +31,9 @@ function describeAction(action: JobAction): string {
     }
     return `rename: ${action.value}`;
   }
-  return action.type === "delete" ? "delete (recycle bin)" : `${action.type} → ${action.value}`;
+  return action.type === "delete"
+    ? `delete (${TRASH_NAME.toLowerCase()})`
+    : `${action.type} → ${action.value}`;
 }
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;

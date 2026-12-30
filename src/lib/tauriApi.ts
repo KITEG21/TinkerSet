@@ -176,3 +176,18 @@ export function getErrorMessage(error: unknown, fallback = "Something went wrong
   if (error instanceof Error && error.message) return error.message;
   return fallback;
 }
+
+// ---------------------------------------------------------------------------
+// Platform wording
+// ---------------------------------------------------------------------------
+
+const isWindows = typeof navigator !== "undefined" && /windows/i.test(navigator.userAgent);
+
+/** "Recycle Bin" on Windows, "Trash" elsewhere. */
+export const TRASH_NAME = isWindows ? "Recycle Bin" : "Trash";
+export const FOLDER_PLACEHOLDER = isWindows
+  ? String.raw`C:\Users\you\Downloads`
+  : "/home/you/Downloads";
+export const BACKUP_PLACEHOLDER = isWindows
+  ? String.raw`./photos or D:\Backup`
+  : "./photos or /mnt/backup";

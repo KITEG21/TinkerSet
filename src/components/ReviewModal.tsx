@@ -2,6 +2,7 @@ import React, { useEffect, ReactElement } from "react";
 import { AlertTriangle } from "lucide-react";
 import PreviewSection from "./PreviewSection";
 import { useStore } from "../store/useStore";
+import { TRASH_NAME } from "../lib/tauriApi";
 
 interface ReviewModalProps {
   onClose: () => void;
@@ -41,7 +42,7 @@ export default function ReviewModal({ onClose, onConfirm }: ReviewModalProps): R
         {deletions > 0 ? (
           <div className="flex items-center gap-2 rounded-2xl border border-[var(--warning)]/30 bg-[var(--panel-muted)] px-3 py-2 text-sm text-[var(--warning)]">
             <AlertTriangle size={16} />
-            {deletions} item{deletions === 1 ? "" : "s"} will be moved to the Recycle Bin.
+            {deletions} item{deletions === 1 ? "" : "s"} will be moved to the {TRASH_NAME}.
           </div>
         ) : null}
 

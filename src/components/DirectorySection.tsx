@@ -1,7 +1,7 @@
 import React, { ReactElement } from "react";
 import { FolderOpen, RefreshCw } from "lucide-react";
 import { useStore } from "../store/useStore";
-import { getErrorMessage, pickFolder, scanDirectory } from "../lib/tauriApi";
+import { getErrorMessage, pickFolder, scanDirectory, FOLDER_PLACEHOLDER } from "../lib/tauriApi";
 
 export default function DirectorySection(): ReactElement {
   const targetPath = useStore((s) => s.targetPath);
@@ -53,7 +53,7 @@ export default function DirectorySection(): ReactElement {
           value={targetPath}
           onChange={(event) => setTargetPath(event.target.value)}
           onBlur={() => refreshInfo()}
-          placeholder="C:\Users\you\Downloads"
+          placeholder={FOLDER_PLACEHOLDER}
           className="field input-focus mono min-w-0 flex-1 rounded-2xl px-3 py-2.5 text-sm placeholder:text-muted"
         />
         <button

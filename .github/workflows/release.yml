@@ -1,7 +1,7 @@
 name: Release
 
 # Push a tag like v1.2.0 (matching "version" in package.json) to build the
-# Windows installer + portable exe and publish them as a GitHub Release.
+# Windows and Linux packages and publish them as one GitHub Release.
 # Run it manually from the Actions tab to just build and download the files.
 on:
   push:
@@ -12,10 +12,30 @@ permissions:
   contents: write
 
 jobs:
-  build-windows:
-    runs-on: windows-latest
+  build:
+    name: Build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            bundles: nsis
+          - name: Linux
+            # Oldest supported Ubuntu: the AppImage/deb then run on more distros.
+            os: ubuntu-22.04
+            bundles: deb,rpm,appimage
+    runs-on: ${{ matrix.os }}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf file xdg-utils
 
       - uses: actions/setup-node@v4
         with:
@@ -43,37 +63,66 @@ jobs:
       - name: Build frontend (needed by the Rust tests)
         run: npm run build
       - run: cargo test --manifest-path src-tauri/Cargo.toml
-      - run: npm run tauri:build
+      - run: npm run tauri:build -- --bundles ${{ matrix.bundles }}
 
       - name: Collect artifacts
         shell: pwsh
         run: |
           $v = "${{ steps.version.outputs.version }}"
+          $bundle = "src-tauri/target/release/bundle"
           New-Item -ItemType Directory -Force release | Out-Null
-          Copy-Item "src-tauri/target/release/bundle/nsis/*-setup.exe" "release/TinkerSet_${v}_x64-setup.exe"
-          Copy-Item "src-tauri/target/release/tinkerset.exe" "release/TinkerSet_${v}_x64-portable.exe"
+          if ($IsWindows) {
+            Copy-Item "$bundle/nsis/*-setup.exe" "release/TinkerSet_${v}_x64-setup.exe"
+            Copy-Item "src-tauri/target/release/tinkerset.exe" "release/TinkerSet_${v}_x64-portable.exe"
+          } else {
+            Copy-Item "$bundle/appimage/*.AppImage" "release/TinkerSet_${v}_amd64.AppImage"
+            Copy-Item "$bundle/deb/*.deb" "release/TinkerSet_${v}_amd64.deb"
+            Copy-Item "$bundle/rpm/*.rpm" "release/TinkerSet_${v}_x86_64.rpm"
+          }
           Get-ChildItem release
 
       - uses: actions/upload-artifact@v4
         with:
-          name: TinkerSet-${{ steps.version.outputs.version }}-windows
-          path: release/*.exe
+          name: TinkerSet-${{ steps.version.outputs.version }}-${{ matrix.name }}
+          path: release/*
 
-      - name: Publish GitHub Release
-        if: github.ref_type == 'tag'
-        uses: softprops/action-gh-release@v2
+  publish:
+    name: Publish release
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+
+      - run: ls -la release
+
+      - uses: softprops/action-gh-release@v2
         with:
           name: TinkerSet ${{ github.ref_name }}
-          files: release/*.exe
+          files: release/*
           generate_release_notes: true
           body: |
             ## Download
 
+            ### Windows 10/11
+
             | File | Description |
             | --- | --- |
-            | `TinkerSet_${{ steps.version.outputs.version }}_x64-setup.exe` | Installer (recommended). No admin rights needed; adds a Start menu entry and an uninstaller. |
-            | `TinkerSet_${{ steps.version.outputs.version }}_x64-portable.exe` | Single executable, no installation. |
+            | `TinkerSet_${{ needs.build.outputs.version }}_x64-setup.exe` | Installer (recommended). No admin rights needed; adds a Start menu entry and an uninstaller. |
+            | `TinkerSet_${{ needs.build.outputs.version }}_x64-portable.exe` | Single executable, no installation. |
 
-            Requires Windows 10/11 with the Microsoft Edge WebView2 runtime (preinstalled on Windows 11; the installer adds it if missing).
+            Requires the Microsoft Edge WebView2 runtime (preinstalled on Windows 11; the installer adds it if missing).
+            The executables are not code-signed, so SmartScreen may show a warning: click **More info → Run anyway**.
 
-            > The executables are not code-signed, so Windows SmartScreen may show a warning. Click **More info → Run anyway**.
+            ### Linux (x86_64)
+
+            | File | Description |
+            | --- | --- |
+            | `TinkerSet_${{ needs.build.outputs.version }}_amd64.AppImage` | Runs on most distributions: `chmod +x` it and launch it. |
+            | `TinkerSet_${{ needs.build.outputs.version }}_amd64.deb` | Debian, Ubuntu, Linux Mint, Pop!_OS: `sudo apt install ./TinkerSet_*.deb` |
+            | `TinkerSet_${{ needs.build.outputs.version }}_x86_64.rpm` | Fedora, openSUSE, RHEL: `sudo dnf install ./TinkerSet_*.rpm` |
+
+            The `.deb` and `.rpm` packages (about 4 MB) install WebKitGTK through your package manager. The AppImage bundles it, so it runs without installing anything.

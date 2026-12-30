@@ -40,6 +40,8 @@ jobs:
           }
 
       - run: npm ci
+      - name: Build frontend (needed by the Rust tests)
+        run: npm run build
       - run: cargo test --manifest-path src-tauri/Cargo.toml
       - run: npm run tauri:build
 
